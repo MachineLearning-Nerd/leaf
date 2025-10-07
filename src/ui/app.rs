@@ -25,6 +25,40 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Create new application state from a book file (auto-detects format)
+    pub fn from_file(path: PathBuf) -> crate::Result<Self> {
+        // Detect format based on file extension
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
+
+        let reader: Box<dyn BookReader> = match extension.as_str() {
+            "epub" => Box::new(EpubReader::open(&path)?),
+            _ => {
+                return Err(crate::errors::BookError::UnsupportedFormat(format!(
+                    "Unsupported file extension: .{} (only .epub supported currently)",
+                    extension
+                )))
+            }
+        };
+
+        let mut state = Self {
+            reader,
+            current_chapter: 0,
+            scroll_offset: 0,
+            current_content: Vec::new(),
+            should_quit: false,
+            file_path: path,
+        };
+
+        // Load first chapter
+        state.load_current_chapter()?;
+
+        Ok(state)
+    }
+
     /// Create new application state from an EPUB file
     pub fn from_epub(path: PathBuf) -> crate::Result<Self> {
         let reader = EpubReader::open(&path)?;
@@ -51,8 +85,8 @@ impl AppState {
             ChapterContent::Text(text) => {
                 text.lines().map(|s| s.to_string()).collect()
             }
-            ChapterContent::Image(_) => {
-                vec!["[Image content - not yet supported in text view]".to_string()]
+            ChapterContent::Image(image_data) => {
+                vec![format!("[Image: {} bytes]", image_data.len())]
             }
             ChapterContent::Mixed { text, .. } => {
                 text.lines().map(|s| s.to_string()).collect()

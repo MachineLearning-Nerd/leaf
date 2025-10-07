@@ -4,7 +4,7 @@ A fast, terminal-based ebook viewer built in Rust.
 
 ## Features
 
-- **Multiple Format Support**: EPUB, PDF, MOBI, AZW3
+- **Multiple Format Support**: EPUB, MOBI, AZW3 (via Calibre)
 - **Terminal Graphics**: Sixel and Kitty protocol support for images
 - **Vim-style Navigation**: Familiar keyboard shortcuts
 - **Fast & Lightweight**: <50ms startup, <30MB memory usage

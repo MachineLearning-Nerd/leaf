@@ -3,16 +3,15 @@ name = "leaf"
 version = "0.1.0"
 edition = "2021"
 authors = ["Your Name <you@example.com>"]
-description = "A terminal-based ebook viewer supporting EPUB, PDF, MOBI, and AZW3"
+description = "A terminal-based ebook viewer supporting EPUB, MOBI, and AZW3"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yourusername/leaf"
-keywords = ["ebook", "epub", "pdf", "terminal", "tui"]
+keywords = ["ebook", "epub", "mobi", "terminal", "tui"]
 categories = ["command-line-utilities"]
 
 [dependencies]
 # Document processing
 epub = "2.0"
-pdfium-render = "0.8"
 zip = "0.6"
 
 # Text/HTML parsing

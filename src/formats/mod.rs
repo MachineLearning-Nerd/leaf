@@ -1,6 +1,4 @@
 // Module for format-specific ebook parsers
-// Will contain: epub.rs, pdf.rs, converter.rs
+// Will contain: epub.rs, converter.rs (MOBI/AZW3)
 
 pub mod epub;
-pub mod pdf;
-pub mod converter;

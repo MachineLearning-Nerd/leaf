@@ -59,8 +59,8 @@ fn main() -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    // Create app state
-    let app_result = AppState::from_epub(args.file);
+    // Create app state (auto-detects format from extension)
+    let app_result = AppState::from_file(args.file);
     let mut app = match app_result {
         Ok(app) => app,
         Err(e) => {
