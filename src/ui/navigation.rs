@@ -10,6 +10,11 @@ pub fn handle_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> 
         return Ok(());
     }
 
+    // If AI chat is open, handle AI-specific keys
+    if app.ai_chat_open {
+        return handle_ai_chat_key_event(app, key);
+    }
+
     // If TOC is open, handle TOC-specific keys
     if app.toc_open {
         return handle_toc_key_event(app, key);
@@ -25,6 +30,11 @@ pub fn handle_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> 
         // Toggle TOC
         KeyCode::Char('t') => {
             app.toggle_toc();
+        }
+
+        // Toggle AI Chat
+        KeyCode::Char('a') => {
+            app.toggle_ai_chat();
         }
 
         // Scroll down (vim-style)
@@ -115,6 +125,60 @@ fn handle_toc_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> 
         // Jump to selected chapter
         KeyCode::Enter => {
             app.jump_to_toc_selection()?;
+        }
+
+        _ => {}
+    }
+
+    Ok(())
+}
+
+/// Handle keyboard events when AI chat modal is open
+fn handle_ai_chat_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> {
+    match key.code {
+        // Close AI chat
+        KeyCode::Esc | KeyCode::Char('q') => {
+            app.close_ai_chat();
+        }
+
+        // Send message
+        KeyCode::Enter => {
+            if !app.ai_chat_state.is_processing {
+                // Use tokio runtime for async operation
+                let future = app.send_ai_message();
+                // For now, we'll use a blocking approach
+                tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(future)
+                })?;
+            }
+        }
+
+        // Clear conversation
+        KeyCode::Char('c') => {
+            app.clear_ai_conversation();
+        }
+
+        // Switch AI provider
+        KeyCode::Tab => {
+            app.switch_ai_provider();
+        }
+
+        // Input buffer handling
+        KeyCode::Char(c) => {
+            app.add_ai_input_char(c);
+        }
+
+        KeyCode::Backspace => {
+            app.remove_ai_input_char();
+        }
+
+        // Navigate conversation history
+        KeyCode::Up | KeyCode::PageUp => {
+            app.scroll_ai_chat_up();
+        }
+
+        KeyCode::Down | KeyCode::PageDown => {
+            app.scroll_ai_chat_down();
         }
 
         _ => {}

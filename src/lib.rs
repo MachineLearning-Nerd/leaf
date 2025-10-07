@@ -4,6 +4,7 @@ pub mod formats;
 pub mod renderer;
 pub mod ui;
 pub mod cache;
+pub mod ai;
 
 use errors::BookError;
 

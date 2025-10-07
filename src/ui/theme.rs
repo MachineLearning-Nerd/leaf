@@ -81,6 +81,7 @@ pub struct Styles {
     pub footer_help: Style,
     pub progress_complete: Style,
     pub progress_incomplete: Style,
+    pub cursor: Style,
 }
 
 impl Styles {
@@ -152,7 +153,19 @@ impl Styles {
 
             progress_incomplete: Style::default()
                 .fg(theme.text_dim),
+
+            cursor: Style::default()
+                .fg(theme.accent_primary)
+                .add_modifier(Modifier::SLOW_BLINK),
         }
+    }
+
+    /// Get the theme colors for direct access
+    pub fn theme_colors(&self) -> &Theme {
+        // This is a workaround - we'll store a reference to the theme
+        // For now, return the default theme
+        static DEFAULT_THEME: once_cell::sync::Lazy<Theme> = once_cell::sync::Lazy::new(Theme::default);
+        &DEFAULT_THEME
     }
 }
 

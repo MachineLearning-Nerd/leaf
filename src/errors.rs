@@ -23,6 +23,18 @@ pub enum BookError {
 
     /// Chapter or page index out of bounds
     InvalidIndex(usize),
+
+    /// AI-related errors
+    AiError(String),
+
+    /// Cache-related errors
+    CacheError(String),
+
+    /// No AI provider available
+    NoAiProvider,
+
+    /// AI request timeout
+    AiTimeout,
 }
 
 impl fmt::Display for BookError {
@@ -51,6 +63,18 @@ impl fmt::Display for BookError {
             }
             BookError::InvalidIndex(index) => {
                 write!(f, "Invalid chapter/page index: {}", index)
+            }
+            BookError::AiError(msg) => {
+                write!(f, "AI error: {}", msg)
+            }
+            BookError::CacheError(msg) => {
+                write!(f, "Cache error: {}", msg)
+            }
+            BookError::NoAiProvider => {
+                write!(f, "No AI provider available")
+            }
+            BookError::AiTimeout => {
+                write!(f, "AI request timeout")
             }
         }
     }

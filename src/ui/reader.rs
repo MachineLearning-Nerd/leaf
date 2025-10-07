@@ -2,6 +2,7 @@
 use super::app::AppState;
 use super::theme::{Markers, Styles, Theme};
 use super::toc;
+use super::ai_chat;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
@@ -34,6 +35,11 @@ pub fn render(frame: &mut Frame, app: &AppState) {
         if let Some(toc_entries) = app.get_toc_entries() {
             toc::render_toc_modal(frame, &toc_entries, app.current_chapter, &app.toc_view);
         }
+    }
+
+    // Render AI chat modal overlay if open
+    if app.ai_chat_open {
+        ai_chat::render_ai_chat_modal(frame, &app.ai_chat_state, &app.ai_chat_state.input_buffer);
     }
 }
 

@@ -1,6 +1,8 @@
 // Main application state
 use crate::formats::epub::{EpubReader, TocEntry};
 use crate::{BookReader, ChapterContent};
+use crate::ai::{AiChatState, AiProvider, detect_ai_providers};
+use crate::ai::context::{extract_recent_text, calculate_reading_progress};
 use ratatui::text::Line;
 use std::path::PathBuf;
 use super::toc::TocView;
@@ -33,6 +35,12 @@ pub struct AppState {
 
     /// Cached EPUB reader for TOC access (if applicable)
     epub_reader_path: Option<PathBuf>,
+
+    /// AI chat state
+    pub ai_chat_open: bool,
+    pub ai_chat_state: AiChatState,
+    pub ai_providers: Vec<AiProvider>,
+    pub selected_ai_provider_index: usize,
 }
 
 impl AppState {
@@ -61,6 +69,12 @@ impl AppState {
             None
         };
 
+        // Initialize AI components
+        let ai_providers = detect_ai_providers();
+        let selected_provider = ai_providers.first()
+            .cloned()
+            .unwrap_or(AiProvider::None);
+
         let mut state = Self {
             reader,
             current_chapter: 0,
@@ -71,6 +85,10 @@ impl AppState {
             toc_open: false,
             toc_view: TocView::new(),
             epub_reader_path: epub_path,
+            ai_chat_open: false,
+            ai_chat_state: AiChatState::new(selected_provider.clone()),
+            ai_providers,
+            selected_ai_provider_index: 0,
         };
 
         // Load first chapter
@@ -82,6 +100,12 @@ impl AppState {
     /// Create new application state from an EPUB file
     pub fn from_epub(path: PathBuf) -> crate::Result<Self> {
         let reader = EpubReader::open(&path)?;
+        // Initialize AI components
+        let ai_providers = detect_ai_providers();
+        let selected_provider = ai_providers.first()
+            .cloned()
+            .unwrap_or(AiProvider::None);
+
         let mut state = Self {
             reader: Box::new(reader),
             current_chapter: 0,
@@ -92,6 +116,10 @@ impl AppState {
             toc_open: false,
             toc_view: TocView::new(),
             epub_reader_path: Some(path),
+            ai_chat_open: false,
+            ai_chat_state: AiChatState::new(selected_provider.clone()),
+            ai_providers,
+            selected_ai_provider_index: 0,
         };
 
         // Load first chapter
@@ -262,5 +290,160 @@ impl AppState {
             }
         }
         None
+    }
+
+    // AI Chat Methods
+
+    /// Toggle AI chat modal
+    pub fn toggle_ai_chat(&mut self) {
+        self.ai_chat_open = !self.ai_chat_open;
+        if self.ai_chat_open {
+            self.update_book_context();
+        }
+    }
+
+    /// Close AI chat modal
+    pub fn close_ai_chat(&mut self) {
+        self.ai_chat_open = false;
+    }
+
+    /// Switch to next AI provider
+    pub fn switch_ai_provider(&mut self) {
+        if !self.ai_providers.is_empty() {
+            self.selected_ai_provider_index = (self.selected_ai_provider_index + 1) % self.ai_providers.len();
+            self.ai_chat_state.selected_provider = self.ai_providers[self.selected_ai_provider_index].clone();
+        }
+    }
+
+    /// Update book context for AI
+    pub fn update_book_context(&mut self) {
+        let recent_text = self.extract_recent_text();
+        
+        self.ai_chat_state.book_context = crate::ai::BookContext {
+            title: self.get_book_title(),
+            author: self.get_book_author(),
+            current_chapter: self.current_chapter,
+            total_chapters: self.reader.chapter_count(),
+            recent_text,
+            chapter_title: self.get_chapter_title(),
+            reading_progress: self.calculate_reading_progress(),
+        };
+    }
+
+    /// Send a message to AI
+    pub async fn send_ai_message(&mut self) -> crate::Result<()> {
+        if self.ai_chat_state.input_buffer.trim().is_empty() {
+            return Ok(());
+        }
+
+        let user_message = crate::ai::ChatMessage::user(
+            self.ai_chat_state.input_buffer.clone(),
+            Some(self.ai_chat_state.book_context.recent_text.clone()),
+            Some(self.current_chapter),
+        );
+
+        self.ai_chat_state.add_message(user_message);
+        let question = self.ai_chat_state.input_buffer.clone();
+        self.ai_chat_state.clear_input();
+        self.ai_chat_state.set_processing(true);
+
+        // Build context prompt
+        let prompt = crate::ai::build_context_prompt(
+            &self.ai_chat_state.book_context,
+            &self.ai_chat_state.messages,
+            &question,
+        );
+
+        // Get AI response
+        match self.ai_chat_state.selected_provider.ask_question(&prompt).await {
+            Ok(response) => {
+                let ai_message = crate::ai::ChatMessage::assistant(response.trim().to_string());
+                self.ai_chat_state.add_message(ai_message);
+            }
+            Err(e) => {
+                let error_message = crate::ai::ChatMessage::assistant(format!("Error: {}", e));
+                self.ai_chat_state.add_message(error_message);
+            }
+        }
+
+        self.ai_chat_state.set_processing(false);
+        
+        // Save conversation to cache
+        self.save_ai_conversation().await?;
+        
+        Ok(())
+    }
+
+    /// Clear AI conversation
+    pub fn clear_ai_conversation(&mut self) {
+        self.ai_chat_state.clear_conversation();
+    }
+
+    /// Add character to AI input buffer
+    pub fn add_ai_input_char(&mut self, c: char) {
+        self.ai_chat_state.add_input_char(c);
+    }
+
+    /// Remove character from AI input buffer
+    pub fn remove_ai_input_char(&mut self) {
+        self.ai_chat_state.remove_input_char();
+    }
+
+    /// Scroll AI chat history up
+    pub fn scroll_ai_chat_up(&mut self) {
+        self.ai_chat_state.scroll_up();
+    }
+
+    /// Scroll AI chat history down
+    pub fn scroll_ai_chat_down(&mut self) {
+        self.ai_chat_state.scroll_down();
+    }
+
+    // Helper methods
+
+    /// Extract recent text from current content
+    fn extract_recent_text(&self) -> String {
+        extract_recent_text(&self.current_content, self.scroll_offset, 5)
+    }
+
+    /// Get book title
+    fn get_book_title(&self) -> String {
+        self.metadata()
+            .map(|m| m.title)
+            .unwrap_or_else(|_| "Unknown Book".to_string())
+    }
+
+    /// Get book author
+    fn get_book_author(&self) -> Option<String> {
+        self.metadata()
+            .ok()
+            .and_then(|m| m.author)
+    }
+
+    /// Get current chapter title
+    fn get_chapter_title(&self) -> Option<String> {
+        self.get_toc_entries()
+            .and_then(|toc| {
+                toc.iter()
+                    .find(|entry| entry.spine_index == self.current_chapter)
+                    .map(|entry| entry.title.clone())
+            })
+    }
+
+    /// Calculate reading progress
+    fn calculate_reading_progress(&self) -> f32 {
+        calculate_reading_progress(
+            self.current_chapter,
+            self.reader.chapter_count(),
+            self.scroll_offset,
+            self.current_content.len(),
+        )
+    }
+
+    /// Save AI conversation to cache
+    async fn save_ai_conversation(&self) -> crate::Result<()> {
+        // TODO: Implement cache persistence
+        // This will be implemented when we extend the cache system
+        Ok(())
     }
 }
