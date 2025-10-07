@@ -1,0 +1,47 @@
+[package]
+name = "leaf"
+version = "0.1.0"
+edition = "2021"
+authors = ["Your Name <you@example.com>"]
+description = "A terminal-based ebook viewer supporting EPUB, PDF, MOBI, and AZW3"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/yourusername/leaf"
+keywords = ["ebook", "epub", "pdf", "terminal", "tui"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+# Document processing
+epub = "2.0"
+pdfium-render = "0.8"
+zip = "0.6"
+
+# Text/HTML parsing
+quick-xml = "0.31"
+html2text = "0.12"
+
+# TUI framework
+ratatui = "0.26"
+crossterm = "0.27"
+
+# Image display
+viuer = "0.7"
+image = "0.24"
+
+# Utilities
+anyhow = "1.0"
+clap = { version = "4.0", features = ["derive"] }
+dirs = "5.0"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.0"
+
+[[bin]]
+name = "leaf"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"     # Optimize for size
+lto = true          # Enable link-time optimization
+codegen-units = 1   # Better optimization
+strip = true        # Strip symbols from binary

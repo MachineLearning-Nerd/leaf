@@ -1,0 +1,26 @@
+# Rust
+/target/
+Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+
+# Testing
+/tests/fixtures/*.epub
+/tests/fixtures/*.pdf
+/tests/fixtures/*.mobi
+/tests/fixtures/*.azw3
+
+# Cache
+.cache/
+.claude
+CLAUDE.md
