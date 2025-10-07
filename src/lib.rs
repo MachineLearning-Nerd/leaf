@@ -35,6 +35,10 @@ pub enum ChapterContent {
     /// Plain text content
     Text(String),
 
+    /// Styled text with terminal formatting (from HTML)
+    /// Contains ratatui Lines with styling applied
+    StyledText(Vec<ratatui::text::Line<'static>>),
+
     /// Image data (raw bytes)
     Image(Vec<u8>),
 

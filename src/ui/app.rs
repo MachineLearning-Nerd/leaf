@@ -1,6 +1,7 @@
 // Main application state
 use crate::formats::epub::EpubReader;
 use crate::{BookReader, ChapterContent};
+use ratatui::text::Line;
 use std::path::PathBuf;
 
 /// Main application state
@@ -14,8 +15,8 @@ pub struct AppState {
     /// Current scroll position within the chapter
     pub scroll_offset: usize,
 
-    /// Rendered content of current chapter
-    pub current_content: Vec<String>,
+    /// Rendered content of current chapter (can be plain strings or styled lines)
+    pub current_content: Vec<Line<'static>>,
 
     /// Whether the application should quit
     pub should_quit: bool,
@@ -82,14 +83,20 @@ impl AppState {
         let content = self.reader.render_chapter(self.current_chapter)?;
 
         self.current_content = match content {
+            ChapterContent::StyledText(lines) => lines,
             ChapterContent::Text(text) => {
-                text.lines().map(|s| s.to_string()).collect()
+                // Convert plain text to styled lines
+                text.lines()
+                    .map(|s| Line::from(s.to_string()))
+                    .collect()
             }
             ChapterContent::Image(image_data) => {
-                vec![format!("[Image: {} bytes]", image_data.len())]
+                vec![Line::from(format!("[Image: {} bytes]", image_data.len()))]
             }
             ChapterContent::Mixed { text, .. } => {
-                text.lines().map(|s| s.to_string()).collect()
+                text.lines()
+                    .map(|s| Line::from(s.to_string()))
+                    .collect()
             }
         };
 
