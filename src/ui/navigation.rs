@@ -10,10 +10,21 @@ pub fn handle_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> 
         return Ok(());
     }
 
+    // If TOC is open, handle TOC-specific keys
+    if app.toc_open {
+        return handle_toc_key_event(app, key);
+    }
+
+    // Normal reading mode keys
     match key.code {
         // Quit
         KeyCode::Char('q') | KeyCode::Esc => {
             app.quit();
+        }
+
+        // Toggle TOC
+        KeyCode::Char('t') => {
+            app.toggle_toc();
         }
 
         // Scroll down (vim-style)
@@ -57,6 +68,55 @@ pub fn handle_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> 
         }
 
         // TODO: Phase 8 - Add search with '/'
+        _ => {}
+    }
+
+    Ok(())
+}
+
+/// Handle keyboard events when TOC modal is open
+fn handle_toc_key_event(app: &mut AppState, key: KeyEvent) -> crate::Result<()> {
+    match key.code {
+        // Close TOC
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('t') => {
+            app.close_toc();
+        }
+
+        // Navigate TOC down
+        KeyCode::Char('j') | KeyCode::Down => {
+            app.toc_next();
+        }
+
+        // Navigate TOC up
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.toc_previous();
+        }
+
+        // Jump to first TOC item
+        KeyCode::Char('g') | KeyCode::Home => {
+            app.toc_first();
+        }
+
+        // Jump to last TOC item
+        KeyCode::Char('G') | KeyCode::End => {
+            app.toc_last();
+        }
+
+        // Page down in TOC
+        KeyCode::Char(' ') | KeyCode::PageDown => {
+            app.toc_page_down();
+        }
+
+        // Page up in TOC
+        KeyCode::Char('b') | KeyCode::PageUp => {
+            app.toc_page_up();
+        }
+
+        // Jump to selected chapter
+        KeyCode::Enter => {
+            app.jump_to_toc_selection()?;
+        }
+
         _ => {}
     }
 

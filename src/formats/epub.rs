@@ -4,12 +4,22 @@ use crate::{BookReader, ChapterContent, Metadata, Result, SearchResult};
 use crate::formats::html_parser::parse_html_to_styled_lines;
 use crate::ui::theme::Theme;
 use epub::doc::EpubDoc;
+use unicode_normalization::UnicodeNormalization;
 use std::path::Path;
+
+/// Table of Contents entry
+#[derive(Debug, Clone)]
+pub struct TocEntry {
+    pub title: String,
+    pub spine_index: usize,
+    pub level: usize,
+}
 
 /// EPUB format reader
 pub struct EpubReader {
     doc: EpubDoc<std::io::BufReader<std::fs::File>>,
     chapter_titles: Vec<String>,
+    toc_entries: Vec<TocEntry>,
     path: std::path::PathBuf,
 }
 
@@ -20,24 +30,129 @@ impl EpubReader {
         let doc = EpubDoc::new(&path_buf)
             .map_err(|e| BookError::ParseError(format!("Failed to open EPUB: {}", e)))?;
 
-        // Extract chapter titles from spine
-        let chapter_titles = Self::extract_chapter_titles(&doc);
+        // Extract TOC entries from EPUB
+        let toc_entries = Self::extract_toc_entries(&doc);
+
+        // Extract chapter titles for simple access
+        let chapter_titles = if toc_entries.is_empty() {
+            Self::generate_generic_titles(doc.spine.len())
+        } else {
+            toc_entries.iter().map(|e| e.title.clone()).collect()
+        };
 
         Ok(Self {
             doc,
             chapter_titles,
+            toc_entries,
             path: path_buf,
         })
     }
 
-    /// Extract chapter titles from the EPUB spine
-    fn extract_chapter_titles(doc: &EpubDoc<std::io::BufReader<std::fs::File>>) -> Vec<String> {
-        let spine = doc.spine.clone();
-        spine
-            .iter()
-            .enumerate()
-            .map(|(i, _)| format!("Chapter {}", i + 1))
-            .collect()
+    /// Extract table of contents from EPUB
+    fn extract_toc_entries(doc: &EpubDoc<std::io::BufReader<std::fs::File>>) -> Vec<TocEntry> {
+        let mut entries = Vec::new();
+
+        // Process each top-level NavPoint recursively
+        for nav_point in &doc.toc {
+            Self::process_navpoint(doc, nav_point, 0, &mut entries);
+        }
+
+        // Filter out front matter and invalid entries
+        entries.retain(|entry| !Self::is_front_matter(&entry.title));
+
+        entries
+    }
+
+    /// Recursively process NavPoint and its children
+    fn process_navpoint(
+        doc: &EpubDoc<std::io::BufReader<std::fs::File>>,
+        nav_point: &epub::doc::NavPoint,
+        depth: usize,
+        entries: &mut Vec<TocEntry>,
+    ) {
+        // Apply Unicode NFC normalization to chapter title
+        let normalized_title: String = nav_point.label.nfc().collect();
+
+        // Find the spine index for this NavPoint's content
+        if let Some(spine_idx) = Self::find_spine_index(doc, &nav_point.content) {
+            entries.push(TocEntry {
+                title: normalized_title,
+                spine_index: spine_idx,
+                level: depth,
+            });
+        }
+
+        // Process children recursively
+        for child in &nav_point.children {
+            Self::process_navpoint(doc, child, depth + 1, entries);
+        }
+    }
+
+    /// Find spine index for a given content href
+    fn find_spine_index(doc: &EpubDoc<std::io::BufReader<std::fs::File>>, content_path: &std::path::PathBuf) -> Option<usize> {
+        // Convert PathBuf to string and remove fragment identifier
+        let href_str = content_path.to_string_lossy();
+        let clean_href = href_str.split('#').next().unwrap_or(&href_str);
+
+        // Search through spine for matching resource
+        for (index, spine_item) in doc.spine.iter().enumerate() {
+            // Get the resource path from resources using the spine ID
+            if let Some(resource) = doc.resources.get(&spine_item.idref) {
+                // Extract resource path
+                let resource_path = resource.0.to_string_lossy();
+
+                // Match by filename (handle different path formats)
+                if resource_path.ends_with(clean_href) ||
+                   resource_path.contains(clean_href) ||
+                   clean_href.ends_with(&resource_path.to_string()) ||
+                   resource_path == clean_href {
+                    return Some(index);
+                }
+            }
+        }
+
+        // Fallback: try direct comparison with spine IDs
+        for (index, spine_item) in doc.spine.iter().enumerate() {
+            if spine_item.idref == clean_href {
+                return Some(index);
+            }
+        }
+
+        None
+    }
+
+    /// Check if a TOC entry is front matter that should be filtered
+    fn is_front_matter(title: &str) -> bool {
+        let title_lower = title.to_lowercase();
+
+        // Common front matter keywords
+        let front_matter_keywords = [
+            "title page",
+            "copyright",
+            "praise for",
+            "also by",
+            "contents",
+            "table of contents",
+            "dedication",
+            "acknowledgement",
+            "acknowledgment",
+            "about the author",
+            "publisher",
+            "half title",
+            "frontmatter",
+        ];
+
+        front_matter_keywords.iter().any(|keyword| title_lower.contains(keyword))
+    }
+
+    /// Generate generic chapter titles when TOC is unavailable
+    fn generate_generic_titles(count: usize) -> Vec<String> {
+        (1..=count).map(|i| format!("Chapter {}", i)).collect()
+    }
+
+    /// Get the table of contents entries
+    pub fn get_toc(&self) -> &[TocEntry] {
+        &self.toc_entries
     }
 
     /// Convert HTML content to styled lines for terminal display

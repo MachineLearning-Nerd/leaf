@@ -3,6 +3,7 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use ratatui::text::{Line, Span};
 use ratatui::style::Style;
+use unicode_normalization::UnicodeNormalization;
 use crate::ui::theme::{Theme, Styles};
 
 /// Parse HTML content and return styled lines for terminal display
@@ -165,10 +166,14 @@ pub fn parse_html_to_styled_lines(html: &str, theme: &Theme) -> Vec<Line<'static
                     let text = e.unescape().unwrap_or_default();
                     let text = text.trim();
                     if !text.is_empty() {
+                        // Apply Unicode NFC normalization for consistent character rendering
+                        // Converts combining diacritics to precomposed forms (e.g., T + ̣ → Ṭ)
+                        let normalized: String = text.nfc().collect();
+
                         if !current_text.is_empty() && !current_text.ends_with(' ') {
                             current_text.push(' ');
                         }
-                        current_text.push_str(text);
+                        current_text.push_str(&normalized);
                     }
                 }
             }

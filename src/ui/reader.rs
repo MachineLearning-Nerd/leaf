@@ -1,6 +1,7 @@
 // Reader view component
 use super::app::AppState;
 use super::theme::{Markers, Styles, Theme};
+use super::toc;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
@@ -27,6 +28,13 @@ pub fn render(frame: &mut Frame, app: &AppState) {
     render_header(frame, app, chunks[0], &theme, &styles);
     render_content(frame, app, chunks[1]);
     render_footer(frame, app, chunks[2], &theme, &styles);
+
+    // Render TOC modal overlay if open
+    if app.toc_open {
+        if let Some(toc_entries) = app.get_toc_entries() {
+            toc::render_toc_modal(frame, &toc_entries, app.current_chapter, &app.toc_view);
+        }
+    }
 }
 
 /// Render the header with styled book title and author
@@ -121,7 +129,7 @@ fn render_footer(frame: &mut Frame, app: &AppState, area: Rect, theme: &Theme, s
     let progress_bar = create_progress_bar(progress_percent, area.width as usize - 4, theme, styles);
 
     // Navigation help
-    let help_text = " j/k:scroll  n/p:chapter  g/G:first/last  q:quit ";
+    let help_text = " t:toc  j/k:scroll  n/p:chapter  g/G:first/last  q:quit ";
 
     let footer_text = vec![
         Line::from(vec![Span::styled(chapter_info, styles.footer_text)]),
